@@ -17,6 +17,7 @@ describe('UserService', () => {
       findOneBy: jest.fn().mockResolvedValue(null),
       create: jest.fn((x) => x),
       save: jest.fn((x) => Promise.resolve({ id: 1, ...x })),
+      update: jest.fn(),
     };
     service = new UserService(repo as never);
   });
@@ -82,5 +83,36 @@ describe('UserService', () => {
         { id: 1, email: '', userType: 'aluno' },
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('token de redefinição vencido não vale', async () => {
+    repo.findOneBy.mockResolvedValue({
+      id: 1,
+      resetTokenExpiresAt: new Date(Date.now() - 1000),
+    });
+    await expect(service.findByValidResetToken('h')).resolves.toBeNull();
+    repo.findOneBy.mockResolvedValue({
+      id: 1,
+      resetTokenExpiresAt: new Date(Date.now() + 60_000),
+    });
+    await expect(service.findByValidResetToken('h')).resolves.toMatchObject({
+      id: 1,
+    });
+  });
+
+  it('redefinir a senha troca o hash, apaga o token e marca a data', async () => {
+    const user = {
+      id: 1,
+      password: 'antiga',
+      resetTokenHash: 'h',
+      resetTokenExpiresAt: new Date(),
+      passwordChangedAt: null,
+    };
+    await service.resetPassword(user as never, 'nova123');
+    const saved = repo.save.mock.calls[0][0];
+    expect(saved.password).toMatch(/^\$2[aby]\$/);
+    expect(saved.resetTokenHash).toBeNull();
+    expect(saved.resetTokenExpiresAt).toBeNull();
+    expect(saved.passwordChangedAt).toBeInstanceOf(Date);
   });
 });

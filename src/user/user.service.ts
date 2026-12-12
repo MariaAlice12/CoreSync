@@ -143,6 +143,40 @@ export class UserService implements OnApplicationBootstrap {
     return this.userRepo.save(user);
   }
 
+  /** Dados mínimos para validar um token de login (existe? redefiniu a senha?). */
+  findAuthState(id: number) {
+    return this.userRepo.findOne({
+      where: { id },
+      select: { id: true, passwordChangedAt: true },
+    });
+  }
+
+  /** Guarda o hash do token de redefinição de senha e a validade. */
+  async setResetToken(id: number, tokenHash: string, expiresAt: Date) {
+    await this.userRepo.update(id, {
+      resetTokenHash: tokenHash,
+      resetTokenExpiresAt: expiresAt,
+    });
+  }
+
+  /** Usuário dono de um token de redefinição ainda válido. */
+  async findByValidResetToken(tokenHash: string) {
+    const user = await this.userRepo.findOneBy({ resetTokenHash: tokenHash });
+    if (!user?.resetTokenExpiresAt || user.resetTokenExpiresAt <= new Date()) {
+      return null;
+    }
+    return user;
+  }
+
+  /** Troca a senha pelo fluxo de "esqueci minha senha" e invalida o token e os logins antigos. */
+  async resetPassword(user: User, newPassword: string) {
+    user.password = await bcrypt.hash(newPassword, 10);
+    user.resetTokenHash = null;
+    user.resetTokenExpiresAt = null;
+    user.passwordChangedAt = new Date();
+    await this.userRepo.save(user);
+  }
+
   async remove(id: number) {
     await this.findOne(id);
     return this.userRepo.delete(id);

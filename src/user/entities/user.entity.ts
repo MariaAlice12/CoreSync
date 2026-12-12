@@ -41,6 +41,20 @@ export class User {
   @Column()
   password: string;
 
+  /** SHA-256 do token de "esqueci minha senha" (o token em si só vai no e-mail). */
+  @Exclude()
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  resetTokenHash: string | null;
+
+  @Exclude()
+  @Column({ type: 'datetime', nullable: true })
+  resetTokenExpiresAt: Date | null;
+
+  /** Última redefinição de senha: tokens de login emitidos antes deixam de valer. */
+  @Exclude()
+  @Column({ type: 'datetime', nullable: true })
+  passwordChangedAt: Date | null;
+
   @OneToMany(() => Enrollment, (enrollment) => enrollment.user)
   enrollments: Enrollment[];
 

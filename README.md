@@ -219,7 +219,7 @@ Copie `.env.example` para `.env` e preencha os valores:
 | `AWS_S3_PUBLIC_URL` | `https://<bucket>.s3.<region>.amazonaws.com` | URL pública/CDN do bucket |
 | `UPLOAD_DIR` | `./uploads` | Pasta das fotos quando o S3 não está configurado |
 | `TZ` | — | Fuso do servidor (recomendado `America/Sao_Paulo`): define a data local usada para casar atividades do Strava com as sessões |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | — / `587` / `false` | Servidor SMTP. **Sem `SMTP_HOST`, o e-mail fica desligado** |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | — / `587` / `false` | Servidor SMTP (link de "esqueci minha senha" e notificações). **Sem `SMTP_HOST`, o e-mail fica desligado** e o link de redefinição só aparece no log da API |
 | `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | — | Credenciais e remetente dos e-mails |
 
 > Para múltiplas origens no CORS, separe por vírgula: `http://localhost:5173,http://localhost:5174`
@@ -236,6 +236,8 @@ Copie `.env.example` para `.env` e preencha os valores:
 | Método | Rota | Descrição |
 |---|---|---|
 | `POST` | `/auth/login` | Login — retorna JWT e dados do usuário |
+| `POST` | `/auth/forgot-password` | Envia por e-mail o link de redefinição de senha (válido por 1 hora; mesma resposta exista ou não a conta) |
+| `POST` | `/auth/reset-password` | Define a nova senha com o token do e-mail; derruba os logins anteriores da conta |
 
 **Body:**
 ```json

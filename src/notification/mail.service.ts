@@ -33,6 +33,11 @@ export class MailService {
     return this.transporter !== null;
   }
 
+  /** Envia um e-mail; false se o SMTP estiver desligado ou o envio falhar. */
+  async send(message: MailMessage): Promise<boolean> {
+    return (await this.sendMany([message])) === 1;
+  }
+
   /** Envia para cada destinatário; falhas são registradas e não propagam. */
   async sendMany(messages: MailMessage[]): Promise<number> {
     if (!this.transporter) {
