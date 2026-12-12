@@ -44,6 +44,36 @@ describe('UserService', () => {
     ).resolves.toBeDefined();
   });
 
+  it('cadastro público não cria professor; admin cria', async () => {
+    await expect(
+      service.create({ ...dto, userType: 'professor' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.create(
+        { ...dto, userType: 'professor' },
+        { id: 3, email: '', userType: 'professor' },
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.create(
+        { ...dto, userType: 'professor' },
+        { id: 9, email: '', userType: 'admin' },
+      ),
+    ).resolves.toBeDefined();
+  });
+
+  it('aluno só busca o próprio cadastro', async () => {
+    repo.findOneBy.mockResolvedValue({ id: 1, name: 'Ana' });
+    const aluno = { id: 1, email: '', userType: 'aluno' };
+    await expect(service.findOneFor(1, aluno)).resolves.toMatchObject({
+      id: 1,
+    });
+    expect(() => service.findOneFor(2, aluno)).toThrow(ForbiddenException);
+    await expect(
+      service.findOneFor(2, { id: 3, email: '', userType: 'professor' }),
+    ).resolves.toBeDefined();
+  });
+
   it('aluno não muda o próprio tipo de usuário', async () => {
     await expect(
       service.update(

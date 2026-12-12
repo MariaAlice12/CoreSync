@@ -57,10 +57,12 @@ export class UserService implements OnApplicationBootstrap {
   }
 
   async create(dto: CreateUserDto, currentUser?: CurrentUserPayload) {
-    // Cadastro público só cria aluno/professor; admins são criados por outro admin.
-    if (dto.userType === 'admin' && currentUser?.userType !== 'admin') {
+    // Cadastro público só cria atleta; professores e admins são criados por um admin.
+    if (dto.userType !== 'aluno' && currentUser?.userType !== 'admin') {
       throw new ForbiddenException(
-        'Apenas administradores podem cadastrar outros administradores',
+        dto.userType === 'admin'
+          ? 'Apenas administradores podem cadastrar outros administradores'
+          : 'Apenas administradores podem cadastrar professores',
       );
     }
     if (await this.findByEmail(dto.email)) {
@@ -101,6 +103,14 @@ export class UserService implements OnApplicationBootstrap {
     const user = await this.userRepo.findOneBy({ id });
     if (!user) throw new NotFoundException(`Usuário #${id} não encontrado`);
     return user;
+  }
+
+  /** Busca pela API: aluno só vê o próprio cadastro; professor e admin, qualquer um. */
+  findOneFor(id: number, currentUser: CurrentUserPayload) {
+    if (currentUser.userType === 'aluno' && currentUser.id !== id) {
+      throw new ForbiddenException('Você só pode ver o próprio cadastro');
+    }
+    return this.findOne(id);
   }
 
   async update(

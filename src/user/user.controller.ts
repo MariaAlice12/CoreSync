@@ -51,11 +51,13 @@ export class UserController {
     return this.userService.create(createUserDto, user);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'professor')
   @ApiBearerAuth()
   @Get()
   @ApiOperation({
-    summary: 'Listar usuários (filtros por tipo, curso, turno e campus)',
+    summary:
+      'Listar usuários (admin e professor; filtros por tipo, curso, turno e campus)',
   })
   @ApiQuery({ name: 'userType', required: false })
   @ApiQuery({ name: 'course', required: false })
@@ -72,12 +74,17 @@ export class UserController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @Get(':id')
-  @ApiOperation({ summary: 'Buscar um usuário por ID' })
+  @ApiOperation({
+    summary: 'Buscar um usuário por ID (aluno só o próprio cadastro)',
+  })
   @ApiParam({ name: 'id', type: Number, description: 'ID do usuário' })
   @ApiResponse({ status: 200, description: 'Usuário encontrado' })
   @ApiResponse({ status: 404, description: 'Usuário não encontrado' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.userService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.userService.findOneFor(id, user);
   }
 
   @UseGuards(JwtAuthGuard)
