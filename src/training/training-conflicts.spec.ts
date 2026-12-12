@@ -1,5 +1,6 @@
 import {
   describeConflicts,
+  describeScheduleClash,
   findTrainingConflicts,
   normalizeKey,
   TrainingSlot,
@@ -186,5 +187,31 @@ describe('describeConflicts', () => {
     expect(msg).toBe(
       'O local Quadra Poliesportiva já está ocupado por Futsal Feminino (prof. Paulo): quarta, das 18:30 às 20:00.',
     );
+  });
+});
+
+describe('describeScheduleClash', () => {
+  it('acusa treino do atleta que se sobrepõe em algum dia', () => {
+    const basquete = base({
+      id: 2,
+      modality: 'Basquete',
+      weekdays: ['terça', 'sexta'],
+      hour: '19:30',
+    });
+    const futsal = base({
+      id: 3,
+      modality: 'Futsal',
+      weekdays: ['terça', 'quinta'],
+      hour: '20:00',
+    });
+    expect(describeScheduleClash(futsal, [basquete])).toMatch(
+      /Basquete.*terça/,
+    );
+  });
+
+  it('treino que termina quando o outro começa não conflita', () => {
+    const corrida = base({ id: 2, weekdays: ['terça'], hour: '18:00' });
+    const basquete = base({ id: 3, weekdays: ['terça'], hour: '19:30' });
+    expect(describeScheduleClash(basquete, [corrida])).toBeNull();
   });
 });

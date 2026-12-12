@@ -21,7 +21,7 @@ export class CreateTrainingDto {
   @ApiProperty({ type: String, example: '19:00', description: 'HH:mm' })
   @IsString()
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/, {
-    message: 'hour deve estar no formato HH:mm (ex.: 19:00)',
+    message: 'O horário deve estar no formato HH:mm (ex.: 19:00)',
   })
   hour: string;
 

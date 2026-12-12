@@ -142,3 +142,26 @@ export function describeConflicts(conflicts: TrainingConflict[]): string[] {
     }
   });
 }
+
+/**
+ * Para a matrícula do atleta: primeiro treino da lista que ocupa o mesmo
+ * horário do candidato em algum dia. Devolve a mensagem pronta ou null.
+ */
+export function describeScheduleClash(
+  candidate: TrainingSlot,
+  enrolled: TrainingSlot[],
+): string | null {
+  const cDays = days(candidate);
+  const [cStart, cEnd] = interval(candidate);
+  for (const other of enrolled) {
+    if (other.active === false) continue;
+    if (candidate.id !== undefined && other.id === candidate.id) continue;
+    const shared = [...days(other)].filter((d) => cDays.has(d)).sort();
+    if (shared.length === 0) continue;
+    const [oStart, oEnd] = interval(other);
+    if (cStart < oEnd && oStart < cEnd) {
+      return `Você já está matriculado em ${other.modality} nesse horário (${describeSlot(other, shared)}).`;
+    }
+  }
+  return null;
+}

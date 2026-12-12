@@ -1,3 +1,4 @@
+import { validationExceptionFactory } from '../src/common/validation-messages';
 import {
   INestApplication,
   ValidationPipe,
@@ -64,7 +65,10 @@ describe('CoreSync (e2e) — requisitos da especificação', () => {
   const auth = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
 
   async function signUp(key: string, body: Record<string, unknown>) {
-    const res = await http.post('/user').send(body).expect(201);
+    // Professor só é criado pelo admin; atleta usa o cadastro público.
+    const req = http.post('/user');
+    if (body.userType === 'professor') req.set(auth('admin'));
+    const res = await req.send(body).expect(201);
     ids[key] = res.body.id;
     expect(res.body.password).toBeUndefined();
     const login = await http
@@ -79,7 +83,11 @@ describe('CoreSync (e2e) — requisitos da especificação', () => {
     // ServeStaticModule precisa do adapter HTTP já criado ao instanciar.
     app = await NestFactory.create(AppModule, { logger: ['error'] });
     app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
+      new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        exceptionFactory: validationExceptionFactory,
+      }),
     );
     app.useGlobalInterceptors(
       new ClassSerializerInterceptor(app.get(Reflector)),
@@ -772,6 +780,128 @@ describe('CoreSync (e2e) — requisitos da especificação', () => {
     it('Strava status indica desconectado', async () => {
       const res = await http.get('/strava/status').set(auth('ana')).expect(200);
       expect(res.body.connected).toBe(false);
+    });
+  });
+
+  describe('Correções do teste de usabilidade', () => {
+    let early: number;
+    let late: number;
+
+    beforeAll(() =>
+      signUp('caio', {
+        name: 'Caio',
+        email: 'caio@x.com',
+        password: 'secret1',
+        userType: 'aluno',
+        telephone: '9',
+      }),
+    );
+
+    it('erros de validação vêm em português', async () => {
+      const res = await http
+        .post('/user')
+        .send({ email: 'x', password: '1' })
+        .expect(400);
+      expect(res.body.message).toEqual(
+        expect.arrayContaining([
+          'Nome é obrigatório',
+          'Senha deve ter pelo menos 6 caracteres',
+        ]),
+      );
+    });
+
+    it('recusa mínimo de alunos maior que o máximo', async () => {
+      const res = await http
+        .post('/training')
+        .set(auth('prof'))
+        .send({
+          modality: 'Remo',
+          hour: '05:00',
+          address: 'Lagoa',
+          weekdays: ['quarta'],
+          maxStudents: 5,
+          minStudents: 10,
+        })
+        .expect(400);
+      expect(res.body.message).toMatch(/mínimo de alunos \(10\)/);
+    });
+
+    it('atleta não se matricula em dois treinos no mesmo horário', async () => {
+      early = (
+        await http
+          .post('/training')
+          .set(auth('prof'))
+          .send({
+            modality: 'Remo',
+            hour: '05:00',
+            address: 'Lagoa',
+            weekdays: ['quarta'],
+            maxStudents: 5,
+            minStudents: 1,
+          })
+          .expect(201)
+      ).body.id;
+      late = (
+        await http
+          .post('/training')
+          .set(auth('prof2'))
+          .send({
+            modality: 'Canoagem',
+            hour: '05:30',
+            address: 'Represa',
+            weekdays: ['quarta'],
+            maxStudents: 5,
+            minStudents: 1,
+          })
+          .expect(201)
+      ).body.id;
+      await http
+        .post('/enrollment')
+        .set(auth('caio'))
+        .send({ trainingId: early })
+        .expect(201);
+      const res = await http
+        .post('/enrollment')
+        .set(auth('caio'))
+        .send({ trainingId: late })
+        .expect(409);
+      expect(res.body.message).toMatch(/já está matriculado em Remo/);
+    });
+
+    it('excluir o treino apaga os avisos de "novo treino" dele', async () => {
+      const link = `/dashboard/atleta?treino=${late}`;
+      const before = await http.get('/notification/me').set(auth('ana'));
+      expect(
+        before.body.items.some((n: { link: string }) => n.link === link),
+      ).toBe(true);
+      await http.delete(`/training/${late}`).set(auth('prof2')).expect(200);
+      const after = await http.get('/notification/me').set(auth('ana'));
+      expect(
+        after.body.items.some((n: { link: string }) => n.link === link),
+      ).toBe(false);
+    });
+
+    it('não remove professor que ainda tem treinos', async () => {
+      const res = await http
+        .delete(`/user/${ids.prof}`)
+        .set(auth('admin'))
+        .expect(409);
+      expect(res.body.message).toMatch(/responsável por \d+ treino/);
+    });
+
+    it('remove atleta com matrícula e inscrição em evento', async () => {
+      const event = await http
+        .post('/event')
+        .set(auth('prof'))
+        .send({ title: 'Festival', description: 'Teste' })
+        .expect(201);
+      await http
+        .post('/event-registration')
+        .set(auth('caio'))
+        .send({ eventId: event.body.id })
+        .expect(201);
+      await http.delete(`/user/${ids.caio}`).set(auth('admin')).expect(200);
+      await http.get(`/user/${ids.caio}`).set(auth('admin')).expect(404);
     });
   });
 

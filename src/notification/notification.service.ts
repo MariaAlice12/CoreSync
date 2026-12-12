@@ -47,6 +47,11 @@ export class NotificationService {
     private readonly userRepo?: Repository<User>,
   ) {}
 
+  /** Apaga os avisos que apontam para algo excluído (treino, evento). */
+  async removeByLink(link: string) {
+    await this.notificationRepo.delete({ link });
+  }
+
   async notifyUsers(userIds: number[], payload: NotificationPayload) {
     const uniqueIds = [...new Set(userIds)];
     if (uniqueIds.length === 0) return [];

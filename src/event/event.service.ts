@@ -131,7 +131,14 @@ export class EventService {
     if (organizerIds) {
       event.organizers = await this.userService.findByIds(organizerIds);
     }
-    if (bracketType && !event.tournamentBracket) {
+    // bracketType: null tira a chave; um tipo novo troca ou cria.
+    const oldBracket = event.tournamentBracket;
+    if (bracketType === null) {
+      event.tournamentBracket = null;
+    } else if (bracketType && oldBracket) {
+      oldBracket.type = bracketType;
+      if (teamCount) oldBracket.teamCount = teamCount;
+    } else if (bracketType) {
       event.tournamentBracket = await this.bracketRepository.save(
         this.bracketRepository.create({
           name: `${event.title} - Bracket`,
@@ -141,6 +148,9 @@ export class EventService {
       );
     }
     const saved = await this.eventRepo.save(event);
+    if (bracketType === null && oldBracket) {
+      await this.bracketRepository.delete(oldBracket.id);
+    }
 
     if (scheduleChanged) {
       await this.notificationService.notifyUsers(
@@ -163,7 +173,9 @@ export class EventService {
     this.assertCanManage(event, currentUser);
     const photos = await this.photoRepo.find({ where: { event: { id } } });
     await Promise.all(photos.map((p) => this.storage.remove(p.key)));
-    return this.eventRepo.delete(id);
+    const result = await this.eventRepo.delete(id);
+    await this.notificationService.removeByLink(`/evento/${id}`);
+    return result;
   }
 
   // ---------- Repositório de fotos ----------

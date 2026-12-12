@@ -48,6 +48,17 @@ const CONFLICT_FIELDS = [
   'active',
 ] as const;
 
+/** Link dos avisos de treino novo; também serve para apagá-los se o treino sair. */
+export const trainingLink = (id: number) => `/dashboard/atleta?treino=${id}`;
+
+function assertVacancyRange(min?: number | null, max?: number | null) {
+  if (min != null && max != null && min > max) {
+    throw new BadRequestException(
+      `O mínimo de alunos (${min}) não pode ser maior que o máximo (${max})`,
+    );
+  }
+}
+
 @Injectable()
 export class TrainingService {
   constructor(
@@ -142,6 +153,7 @@ export class TrainingService {
       professor = await this.resolveProfessor(professorId);
     }
 
+    assertVacancyRange(rest.minStudents, rest.maxStudents);
     rest.modality = await this.canonicalModality(rest.modality);
     await this.assertNoConflicts({
       ...rest,
@@ -159,7 +171,7 @@ export class TrainingService {
         type: 'training_created',
         title: `Novo treino de ${training.modality}`,
         message: `${training.weekdays.join(', ')} às ${training.hour} — ${training.address}`,
-        link: '/dashboard/atleta',
+        link: trainingLink(training.id),
       });
     }
 
@@ -199,6 +211,10 @@ export class TrainingService {
       training.professor = await this.resolveProfessor(professorId);
     }
 
+    assertVacancyRange(
+      rest.minStudents ?? training.minStudents,
+      rest.maxStudents ?? training.maxStudents,
+    );
     if (rest.modality !== undefined) {
       rest.modality = await this.canonicalModality(rest.modality);
     }
@@ -243,7 +259,9 @@ export class TrainingService {
   async remove(id: number, currentUser: CurrentUserPayload) {
     const training = await this.findOne(id);
     this.assertCanManage(training, currentUser);
-    return this.trainingRepo.delete(id);
+    const result = await this.trainingRepo.delete(id);
+    await this.notificationService.removeByLink(trainingLink(id));
+    return result;
   }
 
   async activeStudentIds(trainingId: number): Promise<number[]> {

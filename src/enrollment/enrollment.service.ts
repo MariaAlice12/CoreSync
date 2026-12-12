@@ -14,6 +14,7 @@ import { UserService } from 'src/user/user.service';
 import { TrainingService } from 'src/training/training.service';
 import { Training } from 'src/training/entities/training.entity';
 import { CurrentUserPayload } from 'src/auth/decorators/current-user.decorator';
+import { describeScheduleClash } from 'src/training/training-conflicts';
 
 export interface EnrollmentFilters {
   trainingId?: number;
@@ -40,6 +41,18 @@ export class EnrollmentService {
         `Treino de ${training.modality} está lotado (${training.maxStudents} vagas)`,
       );
     }
+  }
+
+  /** 409 se o atleta já tem outro treino ativo no mesmo horário. */
+  private async assertNoScheduleClash(userId: number, training: Training) {
+    const current = await this.enrollmentRepo.find({
+      where: { user: { id: userId }, active: true },
+    });
+    const clash = describeScheduleClash(
+      training,
+      current.map((e) => e.training).filter(Boolean),
+    );
+    if (clash) throw new ConflictException(clash);
   }
 
   private assertCanManage(
@@ -77,6 +90,7 @@ export class EnrollmentService {
     }
 
     await this.assertHasVacancy(training);
+    await this.assertNoScheduleClash(userId, training);
 
     // Matrícula cancelada é reativada em vez de duplicada.
     if (existing) {

@@ -57,10 +57,15 @@ export class CreateEventDto {
   @IsPositive({ each: true })
   organizerIds?: number[];
 
-  @ApiProperty({ enum: BracketType, required: false })
+  @ApiProperty({
+    enum: BracketType,
+    required: false,
+    nullable: true,
+    description: 'Na edição, null remove a chave do evento',
+  })
   @IsOptional()
   @IsEnum(BracketType)
-  bracketType?: BracketType;
+  bracketType?: BracketType | null;
 
   @ApiProperty({ type: Number, required: false, minimum: 2 })
   @IsOptional()

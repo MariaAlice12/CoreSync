@@ -4,6 +4,7 @@ import { UserService } from './user.service';
 describe('UserService', () => {
   let repo: Record<string, jest.Mock>;
   let service: UserService;
+  let manager: { query: jest.Mock; delete: jest.Mock };
   const dto = {
     name: 'Ana',
     email: 'ana@x.com',
@@ -19,7 +20,11 @@ describe('UserService', () => {
       save: jest.fn((x) => Promise.resolve({ id: 1, ...x })),
       update: jest.fn(),
     };
-    service = new UserService(repo as never);
+    manager = { query: jest.fn(), delete: jest.fn() };
+    const dataSource = {
+      transaction: (fn: (m: typeof manager) => unknown) => fn(manager),
+    };
+    service = new UserService(repo as never, dataSource as never);
   });
 
   it('armazena a senha com hash', async () => {
@@ -114,5 +119,27 @@ describe('UserService', () => {
     expect(saved.resetTokenHash).toBeNull();
     expect(saved.resetTokenExpiresAt).toBeNull();
     expect(saved.passwordChangedAt).toBeInstanceOf(Date);
+  });
+
+  it('remover atleta apaga matrículas e inscrições antes do usuário', async () => {
+    repo.findOneBy.mockResolvedValue({ id: 5, name: 'Ana' });
+    manager.query.mockResolvedValueOnce([{ total: 0 }]);
+    await service.remove(5);
+    const sqls = manager.query.mock.calls.map((c) => c[0] as string);
+    expect(sqls).toEqual(
+      expect.arrayContaining([
+        'DELETE FROM enrollment WHERE userId = ?',
+        'DELETE FROM event_registration WHERE userId = ?',
+        'DELETE FROM survey_response WHERE userId = ?',
+      ]),
+    );
+    expect(manager.delete).toHaveBeenCalled();
+  });
+
+  it('não remove professor que ainda tem treinos', async () => {
+    repo.findOneBy.mockResolvedValue({ id: 7, name: 'Prof' });
+    manager.query.mockResolvedValueOnce([{ total: '2' }]);
+    await expect(service.remove(7)).rejects.toThrow(/2 treino/);
+    expect(manager.delete).not.toHaveBeenCalled();
   });
 });

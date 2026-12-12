@@ -60,7 +60,7 @@ export class Event {
     eager: true,
   })
   @JoinColumn({ name: 'tournamentBracketId' })
-  tournamentBracket: TournamentBracket;
+  tournamentBracket: TournamentBracket | null;
 
   @CreateDateColumn()
   createdAt: Date;

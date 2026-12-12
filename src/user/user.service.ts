@@ -10,7 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { TipoUser, Turno, User } from './entities/user.entity';
-import { FindOptionsWhere, In, Repository } from 'typeorm';
+import { DataSource, FindOptionsWhere, In, Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CurrentUserPayload } from 'src/auth/decorators/current-user.decorator';
 
@@ -28,6 +28,7 @@ export class UserService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(User)
     private userRepo: Repository<User>,
+    private dataSource: DataSource,
   ) {}
 
   // Banco novo não tem como ganhar o primeiro admin pela API (só admin cria
@@ -177,8 +178,37 @@ export class UserService implements OnApplicationBootstrap {
     await this.userRepo.save(user);
   }
 
+  /**
+   * Remove o usuário e os vínculos dele. Presenças, notificações, Strava e
+   * organização de eventos já saem em cascata pelo banco; matrículas,
+   * inscrições e respostas de pesquisa não, então saem aqui na mesma
+   * transação. Professor com treinos é recusado: apagar os treinos junto
+   * levaria as matrículas e o histórico dos alunos.
+   */
   async remove(id: number) {
-    await this.findOne(id);
-    return this.userRepo.delete(id);
+    const user = await this.findOne(id);
+    return this.dataSource.transaction(async (manager) => {
+      const trainings = await manager.query(
+        'SELECT COUNT(*) AS total FROM training WHERE professorId = ?',
+        [id],
+      );
+      const total = Number(trainings[0]?.total ?? 0);
+      if (total > 0) {
+        throw new ConflictException(
+          `${user.name} ainda é responsável por ${total} treino(s). ` +
+            'Exclua os treinos ou passe para outro professor antes de remover.',
+        );
+      }
+      await manager.query('DELETE FROM enrollment WHERE userId = ?', [id]);
+      await manager.query('DELETE FROM event_registration WHERE userId = ?', [
+        id,
+      ]);
+      await manager.query('DELETE FROM survey_response WHERE userId = ?', [id]);
+      // Eventos criados pela pessoa continuam existindo, só sem criador.
+      await manager.query('UPDATE event SET userId = NULL WHERE userId = ?', [
+        id,
+      ]);
+      return manager.delete(User, id);
+    });
   }
 }
